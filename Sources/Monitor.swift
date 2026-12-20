@@ -64,8 +64,9 @@ final class Sys: ObservableObject {
     @Published var fans: [(String, Double)] = []
     @Published var interval = 2.0
     var barText: String {
-        let c = String(format: "CPU %.0f%% | RAM %.0f%%", cpu*100, memUsed/memTotal*100)
-        if let t = cpuTemp { return c + String(format: " | %.0f°C", t) }
+        // ultra-compact so the item fits right of the notch next to other icons
+        let c = String(format: "C%.0f R%.0f", cpu*100, memUsed/memTotal*100)
+        if let t = cpuTemp { return c + String(format: " T%.0f", t) }
         return c
     }
 
