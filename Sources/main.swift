@@ -100,6 +100,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
         paint()
         item.button?.action = #selector(toggle(_:))
         item.button?.target = self
+        if let dbg = ProcessInfo.processInfo.environment["MACMONITOR_DEBUG"], dbg == "popover" || dbg == "frame" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, let b = self.item.button, let w = b.window else { return }
+                let f = w.convertToScreen(NSRect(origin: b.frame.origin, size: b.frame.size))
+                try? "CGRect(x:\(f.origin.x),y:\(f.origin.y),w:\(f.size.width),h:\(f.size.height))".write(toFile: "/tmp/mmframe.txt", atomically: true, encoding: .utf8)
+                if dbg == "popover" { self.popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY) }
+            }
+        }
     }
     func paint() {
         item.button?.attributedTitle = NSAttributedString(string: s.barText, attributes: [
