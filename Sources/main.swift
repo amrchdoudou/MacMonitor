@@ -7,6 +7,27 @@ let dim = Color.gray
 
 func gb(_ b: Double) -> String { b < 1e9 ? String(format: "%.0f MB", b/1e6) : String(format: "%.1f GB", b/1e9) }
 
+final class DashPanel: NSPanel {
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 300, height: 620),
+                   styleMask: [.titled, .nonactivatingPanel, .fullSizeContentView, .hudWindow],
+                   backing: .buffered, defer: false)
+        self.isFloatingPanel = true
+        self.level = .floating
+        self.titleVisibility = .hidden
+        self.titlebarAppearsTransparent = true
+        self.backgroundColor = .clear
+        self.isOpaque = false
+        self.hasShadow = true
+        self.hidesOnDeactivate = false
+        self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        self.isReleasedWhenClosed = false
+        self.standardWindowButton(.closeButton)?.isHidden = true
+        self.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        self.standardWindowButton(.zoomButton)?.isHidden = true
+    }
+}
+
 struct Bar: View {
     var pct: Double; var color = accent
     var body: some View {
@@ -83,29 +104,40 @@ struct Dashboard: View {
                 .onChange(of: s.interval) { _ in s.start() }
                 Spacer()
             }
-        }.padding(12).frame(width: 300).background(bg).preferredColorScheme(.dark)
+        }.padding(12).frame(width: 300).background(bg).cornerRadius(14).preferredColorScheme(.dark)
     }
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
     var item: NSStatusItem!
-    let popover = NSPopover()
+    var panel: DashPanel!
     let s = Sys()
     func applicationDidFinishLaunching(_ n: Notification) {
-        popover.contentViewController = NSHostingController(rootView: Dashboard(s: s))
-        popover.behavior = .transient
+        let host = NSHostingController(rootView: Dashboard(s: s))
+        panel = DashPanel()
+        panel.contentViewController = host
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            if e.keyCode == 53 { self?.panel.orderOut(nil); return nil }
+            return e
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.panel.orderOut(nil) }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = "com.doudou.MacMonitor"
         s.onTick = { [weak self] in DispatchQueue.main.async { self?.paint() } }
         paint()
         item.button?.action = #selector(toggle(_:))
         item.button?.target = self
-        if let dbg = ProcessInfo.processInfo.environment["MACMONITOR_DEBUG"], dbg == "popover" || dbg == "frame" {
+        if ProcessInfo.processInfo.environment["MACMONITOR_DEBUG"] == "panel" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, let b = self.item.button else { return }
+                self.showPanel(b)
+            }
+        }
+        if ProcessInfo.processInfo.environment["MACMONITOR_DEBUG"] == "frame" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 guard let self, let b = self.item.button, let w = b.window else { return }
                 let f = w.convertToScreen(NSRect(origin: b.frame.origin, size: b.frame.size))
                 try? "CGRect(x:\(f.origin.x),y:\(f.origin.y),w:\(f.size.width),h:\(f.size.height))".write(toFile: "/tmp/mmframe.txt", atomically: true, encoding: .utf8)
-                if dbg == "popover" { self.popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY) }
             }
         }
     }
@@ -115,8 +147,22 @@ final class Delegate: NSObject, NSApplicationDelegate {
         ])
     }
     @objc func toggle(_ b: NSStatusBarButton) {
-        if popover.isShown { popover.performClose(nil) }
-        else { popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY) }
+        if panel.isVisible { panel.orderOut(nil); return }
+        showPanel(b)
+    }
+    func showPanel(_ b: NSStatusBarButton) {
+        guard let win = b.window else { return }
+        let bf = win.convertToScreen(NSRect(origin: b.frame.origin, size: b.frame.size))
+        let pw: CGFloat = 300, ph: CGFloat = 620
+        var x = bf.midX - pw / 2
+        var y = bf.minY - ph - 6
+        if let scr = win.screen ?? NSScreen.main {
+            x = min(max(x, scr.visibleFrame.minX + 4), scr.visibleFrame.maxX - pw - 4)
+            y = max(y, scr.visibleFrame.minY + 4)
+        }
+        panel.setFrame(NSRect(x: x, y: y, width: pw, height: ph), display: false)
+        panel.orderFrontRegardless()
+        panel.makeKeyAndOrderFront(nil)
     }
 }
 
