@@ -95,6 +95,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = NSHostingController(rootView: Dashboard(s: s))
         popover.behavior = .transient
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = "com.doudou.MacMonitor"
         s.onTick = { [weak self] in DispatchQueue.main.async { self?.paint() } }
         paint()
         item.button?.action = #selector(toggle(_:))
